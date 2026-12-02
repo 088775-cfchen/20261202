@@ -1,0 +1,15 @@
+{
+  "name": "water-park-multiplayer",
+  "version": "1.0.0",
+  "private": true,
+  "description": "以 Express 與 Socket.IO 建立的多人水上公園遊戲伺服器",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "check": "node --check server.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "socket.io": "^4.8.1"
+  }
+}

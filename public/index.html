@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>水上低多邊形公園</title>
+
+    <link rel="stylesheet" type="text/css" href="style.css">
+
+    <script src="libraries/p5.min.js"></script>
+    <script src="https://cdn.socket.io/4.8.1/socket.io.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/0.160.0/three.min.js"></script>
+  </head>
+
+  <body>
+    <aside class="stamp-progress" aria-live="polite">
+      <strong>集章進度</strong>
+      <span id="stamp-count">0 / 5</span>
+      <div id="stamp-checklist" aria-label="每個地點答題狀態"></div>
+      <p id="stamp-status" hidden></p>
+    </aside>
+    <aside class="online-players" aria-live="polite" aria-label="目前在線玩家">
+      <div class="online-heading">
+        <strong>線上玩家</strong>
+        <span id="online-count">連線中…</span>
+      </div>
+      <ul id="online-list">
+        <li class="online-empty">正在連線伺服器…</li>
+      </ul>
+    </aside>
+    <aside class="player-panel" aria-label="玩家角色設定">
+      <h1>角色設定</h1>
+      <label class="setting-row" for="player-name">玩家暱稱<input id="player-name" type="text" maxlength="12" value="小旅人" autocomplete="nickname"></label>
+      <label class="setting-row" for="shirt-color">上衣顏色<input id="shirt-color" type="color" value="#e76f51"></label>
+      <label class="setting-row" for="hair-color">頭髮顏色<input id="hair-color" type="color" value="#49352f"></label>
+      <label class="toggle-row" for="wear-hat"><input id="wear-hat" type="checkbox">戴帽子</label>
+      <label class="toggle-row" for="wear-backpack"><input id="wear-backpack" type="checkbox">背背包</label>
+      <label class="toggle-row" for="bring-pet"><input id="bring-pet" type="checkbox">帶著寵物</label>
+      <p>點擊平台或橋面，讓角色前往該處。</p>
+    </aside>
+    <aside class="place-description" aria-live="polite">
+      <strong id="place-title">水上漫遊集章</strong>
+      <span id="place-copy">點擊白色標籤前往集章點，走進橘色圓圈即可蓋章。</span>
+    </aside>
+    <aside class="quiz-panel" id="quiz-panel" aria-labelledby="quiz-title" hidden>
+      <p class="quiz-location" id="quiz-location"></p>
+      <h2 id="quiz-title"></h2>
+      <div class="quiz-options" id="quiz-options"></div>
+      <p class="quiz-feedback" id="quiz-feedback" role="status" aria-live="polite"></p>
+    </aside>
+    <div class="scene-hint">方向鍵移動 · 點擊前往 · 上下游標調俯角 · 拖曳旋轉 · 滾輪縮放</div>
+    <script src="scene.js"></script>
+    <script src="sketch.js"></script>
+  </body>
+</html>
