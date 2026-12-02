@@ -10,6 +10,7 @@ const MIN_ROLE_ID = 0; // 設定角色編號的最小允許值。
 const MAX_ROLE_ID = 99; // 設定角色編號的最大允許值。
 const MAX_QUESTIONS = 6; // 設定每局遊戲的題目總數。
 const MAX_FACING = Math.PI; // 設定面向角度的最大弧度範圍。
+const DEFAULT_ALLOWED_ORIGINS = "https://088775-cfchen.github.io"; // 設定 GitHub Pages 預設可連線的網站來源。
 function parseAllowedOrigins(value) { // 解析逗號分隔的跨網域來源清單。
   if (!value || value.trim() === "") return []; // 未設定 ALLOW_ORIGIN 時只允許同源網頁連線。
   return value.split(",").map((entry) => { // 逐一解析環境變數中的來源網址。
@@ -51,16 +52,16 @@ function createGameServer() { // 建立 Express 網站與 Socket.IO 多人遊戲
   app.disable("x-powered-by"); // 隱藏 Express 版本標頭。
   app.use(express.static(PUBLIC_DIR, { fallthrough: true, index: "index.html" })); // 以 public 資料夾提供遊戲網頁與靜態檔案。
   const server = http.createServer(app); // 建立共用的 HTTP 伺服器。
-  const allowedOrigins = parseAllowedOrigins(process.env.ALLOW_ORIGIN || ""); // 讀取可選的 GitHub Pages 跨網域來源。
+  const allowedOrigins = parseAllowedOrigins(process.env.ALLOW_ORIGIN || DEFAULT_ALLOWED_ORIGINS); // 優先採用環境變數，否則允許指定的 GitHub Pages 網域。
   const socketOptions = { allowRequest: (request, callback) => { // 驗證 Socket.IO 握手來源以限制跨網域連線。
     const requestOrigin = request.headers.origin; // 取得瀏覽器傳送的來源標頭。
     if (typeof requestOrigin !== "string") { callback(null, true); return; } // 允許沒有瀏覽器來源標頭的原生用戶端。
     let origin; // 保存正規化後的來源網址。
     try { origin = new URL(requestOrigin).origin; } catch { callback(null, false); return; } // 拒絕格式錯誤的來源網址。
-    if (allowedOrigins.length > 0) { callback(null, allowedOrigins.includes(origin)); return; } // 設定允許清單時只接受清單中的來源。
     const forwardedProtocol = String(request.headers["x-forwarded-proto"] || "").split(",")[0].trim(); // 讀取反向代理提供的原始通訊協定。
     const protocol = request.socket.encrypted || forwardedProtocol === "https" ? "https:" : "http:"; // 判斷目前連線使用的網頁通訊協定。
-    callback(null, origin === new URL(protocol + "//" + request.headers.host).origin); // 未設定清單時只接受同源連線。
+    const sameOrigin = origin === new URL(protocol + "//" + request.headers.host).origin; // 確認來源是否與伺服器相同以保留本機同源連線。
+    callback(null, sameOrigin || allowedOrigins.includes(origin)); // 允許同源網頁及明確列出的 GitHub Pages 來源。
   } }; // 結束 Socket.IO 握手來源設定。
   if (allowedOrigins.length > 0) socketOptions.cors = { origin: allowedOrigins, methods: ["GET", "POST"] }; // 僅在設定 ALLOW_ORIGIN 時啟用指定的 CORS 來源。
   const io = new Server(server, socketOptions); // 建立 Socket.IO 伺服器並套用跨網域規則。
