@@ -43,6 +43,9 @@ class SceneWorld { // 建立低多邊形水上公園的 Three.js 場景控制器
     this.playerRadius = 0.3; // 設定玩家角色的水平碰撞半徑。
     this.zoomHandler = null; // 保存由 p5.js 提供的縮放回呼函式。
     this.movers = []; // 建立移動行人的更新清單。
+    this.remotePlayers = new Map(); // 以多人模組提供的識別碼保存其他玩家角色。
+    this.remoteShirtColors = [0xe76f51, 0x3977a8, 0xf2a541, 0x7564a7, 0x42936c, 0xe993b5]; // 設定多人角色編號對應的上衣色彩。
+    this.remoteHairColors = [0x49352f, 0x382820, 0x352c28, 0x65432e, 0x302722, 0x805137]; // 設定多人角色編號對應的髮色色彩。
     this.activeQuizStamp = null; // 保存目前正在作答的集章地點。
     this.addWater(); // 建立淡藍色水面。
     this.platforms.forEach((point, index) => this.addPlatform(point, index)); // 建立三座方形浮台與平台上的物件。
@@ -356,6 +359,80 @@ class SceneWorld { // 建立低多邊形水上公園的 Three.js 場景控制器
     context.fillText((name || "小旅人").slice(0, 12), 256, 64, 450); // 繪製並限制玩家暱稱長度。
     this.player.labelTexture.needsUpdate = true; // 更新 Three.js 暱稱貼圖。
   } // 結束玩家暱稱更新函式。
+  createRemotePlayer(state) { // 依多人模組的玩家資料建立遠端低多邊形角色。
+    const look = Number.isInteger(state.look) && state.look >= 0 && state.look < this.remoteShirtColors.length ? state.look : 0; // 將遠端角色編號限制在六種外觀範圍內。
+    const root = new THREE.Group(); // 建立遠端角色的位置與面向群組。
+    root.position.set(state.x, 0.29, state.z); // 將遠端角色放在伺服器回報的地圖座標。
+    root.rotation.y = Number.isFinite(state.r) ? state.r : 0; // 套用伺服器回報的角色面向。
+    const outfit = new THREE.MeshStandardMaterial({ color: this.remoteShirtColors[look], roughness: 0.88 }); // 依角色編號建立遠端玩家上衣材質。
+    const hair = new THREE.MeshStandardMaterial({ color: this.remoteHairColors[look], roughness: 0.92 }); // 依角色編號建立遠端玩家髮色材質。
+    const character = new THREE.Group(); // 建立遠端角色的關節模型群組。
+    root.add(character); // 將關節模型加入遠端根物件。
+    const appearance = { shirtColor: this.remoteShirtColors[look], hairColor: this.remoteHairColors[look], hat: false, backpack: false, pet: false }; // 設定遠端角色的預設配件與色彩。
+    const rig = this.buildCharacter(character, outfit, hair, appearance, false); // 使用既有低多邊形骨架建立遠端角色。
+    const labelCanvas = document.createElement("canvas"); // 建立遠端玩家暱稱的貼圖畫布。
+    labelCanvas.width = 512; // 設定暱稱貼圖畫布寬度。
+    labelCanvas.height = 128; // 設定暱稱貼圖畫布高度。
+    const labelContext = labelCanvas.getContext("2d"); // 取得遠端暱稱貼圖的繪圖環境。
+    const labelTexture = new THREE.CanvasTexture(labelCanvas); // 將暱稱畫布轉為 Three.js 貼圖。
+    labelTexture.colorSpace = THREE.SRGBColorSpace; // 設定暱稱貼圖使用螢幕色彩空間。
+    const labelMaterial = new THREE.SpriteMaterial({ map: labelTexture, transparent: true, depthTest: false }); // 建立不受場景遮擋的遠端暱稱材質。
+    const label = new THREE.Sprite(labelMaterial); // 建立遠端玩家頭頂的暱稱精靈。
+    label.position.set(0, 2.45, 0); // 將遠端暱稱放在角色頭頂上方。
+    label.scale.set(2.2, 0.55, 1); // 設定遠端暱稱顯示大小。
+    root.add(label); // 將遠端暱稱固定在角色根物件。
+    const remote = { id: state.id, name: "", look, root, rig, outfit, hair, labelCanvas, labelContext, labelTexture, labelMaterial, targetPosition: new THREE.Vector3(state.x, 0.29, state.z), targetFacing: Number.isFinite(state.r) ? state.r : 0, phase: 0 }; // 保存遠端角色模型、動畫與插值目標。
+    this.updateRemotePlayerName(remote, state.name); // 繪製遠端玩家目前的暱稱。
+    this.scene.add(root); // 將遠端角色加入 Three.js 場景。
+    return remote; // 回傳遠端角色狀態供後續更新。
+  } // 結束遠端角色建立函式。
+  updateRemotePlayerName(remote, name) { // 更新遠端角色頭頂的暱稱貼圖。
+    const context = remote.labelContext; // 取得暱稱貼圖的繪圖環境。
+    context.clearRect(0, 0, remote.labelCanvas.width, remote.labelCanvas.height); // 清除前一次暱稱內容。
+    context.fillStyle = "rgba(255, 255, 255, 0.9)"; // 設定暱稱底板的白色半透明背景。
+    context.fillRect(12, 12, 488, 104); // 繪製暱稱標籤底板。
+    context.strokeStyle = "rgba(72, 111, 126, 0.35)"; // 設定暱稱標籤的邊框顏色。
+    context.lineWidth = 5; // 設定暱稱標籤的邊框寬度。
+    context.strokeRect(12, 12, 488, 104); // 繪製暱稱標籤邊框。
+    context.fillStyle = "#355565"; // 設定暱稱文字顏色。
+    context.font = "600 48px system-ui, sans-serif"; // 設定暱稱文字字型與大小。
+    context.textAlign = "center"; // 將暱稱文字水平置中。
+    context.textBaseline = "middle"; // 將暱稱文字垂直置中。
+    context.fillText(name.slice(0, 12), 256, 64, 450); // 繪製最多十二字的遠端玩家暱稱。
+    remote.labelTexture.needsUpdate = true; // 更新 Three.js 遠端暱稱貼圖。
+    remote.name = name; // 保存目前繪製的暱稱以便比對是否變更。
+  } // 結束遠端玩家暱稱更新函式。
+  updateRemotePlayers(players) { // 依多人模組玩家清單更新或移除遠端角色。
+    if (!Array.isArray(players)) { console.error("多人模組傳回的遠端玩家資料格式錯誤。"); return; } // 拒絕格式錯誤的玩家清單。
+    const activeIds = new Set(); // 保存本次名單中仍在線的遠端玩家識別碼。
+    players.forEach((state) => { // 逐一處理多人模組廣播的玩家資料。
+      if (!state || state.me) return; // 略過無效項目與目前本機玩家。
+      if ((typeof state.id !== "string" && typeof state.id !== "number") || typeof state.name !== "string" || !Number.isFinite(state.x) || !Number.isFinite(state.z)) { console.error("多人模組傳回無效的玩家位置或識別資料。"); return; } // 拒絕無效的遠端玩家識別碼、暱稱或座標。
+      activeIds.add(state.id); // 標記此遠端玩家目前仍在線。
+      let remote = this.remotePlayers.get(state.id); // 尋找已建立的遠端角色。
+      if (!remote) { remote = this.createRemotePlayer(state); this.remotePlayers.set(state.id, remote); } // 首次出現時建立遠端角色模型。
+      if (remote.name !== state.name) this.updateRemotePlayerName(remote, state.name); // 名稱變更時同步更新頭頂標籤。
+      const look = Number.isInteger(state.look) && state.look >= 0 && state.look < this.remoteShirtColors.length ? state.look : 0; // 驗證遠端外觀編號。
+      if (remote.look !== look) { remote.look = look; remote.outfit.color.setHex(this.remoteShirtColors[look]); remote.hair.color.setHex(this.remoteHairColors[look]); } // 角色外觀編號變更時更新衣服與頭髮顏色。
+      remote.targetPosition.set(state.x, 0.29, state.z); // 保存遠端玩家最新的伺服器座標。
+      remote.targetFacing = Number.isFinite(state.r) ? state.r : remote.targetFacing; // 保存有效的遠端面向角度。
+    }); // 結束目前的玩家清單處理。
+    this.remotePlayers.forEach((remote, id) => { if (!activeIds.has(id)) { this.scene.remove(remote.root); remote.root.traverse((object) => { if (object.geometry) object.geometry.dispose(); }); remote.outfit.dispose(); remote.hair.dispose(); remote.labelTexture.dispose(); remote.labelMaterial.dispose(); this.remotePlayers.delete(id); } }); // 移除已離線玩家並釋放其專屬顯示資源。
+  } // 結束遠端玩家名單更新函式。
+  updateRemotePlayerModels(deltaSeconds) { // 平滑插值遠端玩家位置並播放步行動畫。
+    const interpolation = 1 - Math.exp(-deltaSeconds * 12); // 計算與影格時間無關的位置平滑係數。
+    this.remotePlayers.forEach((remote) => { // 逐一更新每位在線的遠端玩家。
+      const moving = remote.root.position.distanceToSquared(remote.targetPosition) > 0.0004; // 判斷遠端角色是否正在追上新位置。
+      remote.root.position.lerp(remote.targetPosition, interpolation); // 平滑移動遠端角色至最新伺服器座標。
+      const angleDelta = Math.atan2(Math.sin(remote.targetFacing - remote.root.rotation.y), Math.cos(remote.targetFacing - remote.root.rotation.y)); // 計算最短方向的面向角差。
+      remote.root.rotation.y += angleDelta * interpolation; // 平滑轉向伺服器回報的角色面向。
+      if (moving) remote.phase += deltaSeconds * 12; // 遠端角色移動時累加步行動畫相位。
+      this.animateCharacter(remote.rig, "walker", remote.phase, moving); // 更新遠端角色的手腳擺動動畫。
+    }); // 結束所有遠端角色更新。
+  } // 結束遠端角色插值更新函式。
+  getNetworkState() { // 取得目前玩家要回報給多人模組的位置與面向。
+    return { x: this.player.root.position.x, z: this.player.root.position.z, r: this.player.root.rotation.y }; // 回傳伺服器所需的 x、z 與弧度面向。
+  } // 結束本機玩家網路狀態取得函式。
   movePlayerToScreen(clientX, clientY) { // 將螢幕點擊位置轉換為玩家的地面移動目標。
     if (!this.player || this.walkableSurfaces.length === 0) return; // 場景或玩家尚未就緒時不執行移動。
     for (const stamp of this.stamps) { const screen = this.stampScreenPosition(stamp); if (screen && Math.abs(clientX - screen.x) <= 76 && Math.abs(clientY - screen.y) <= 19) { this.player.target = stamp.position.clone(); return; } } // 點擊 p5.js 標籤時直接前往對應的集章點。
@@ -519,6 +596,7 @@ class SceneWorld { // 建立低多邊形水上公園的 Three.js 場景控制器
       mover.phase += deltaSeconds * mover.speed * 5; // 累加角色四肢與寵物行走的動畫相位。
       this.animateCharacter(mover.rig, mover.type, mover.phase, true); // 擺動行人或騎士的手腳與寵物四肢。
     }); // 結束所有路人的動畫更新。
+    this.updateRemotePlayerModels(deltaSeconds); // 以插值位置更新其他在線玩家的角色。
     this.updatePlayer(deltaSeconds, movement); // 更新玩家的移動與角色動畫。
   } // 結束場景更新函式。
   animateCharacter(rig, type, phase, moving) { // 依行走或騎乘狀態更新角色各關節。
